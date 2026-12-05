@@ -33,7 +33,7 @@ jobs:
           key: retrofire-armeabi-v7a
           max-size: 500M
 
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: |
             ~/.gradle/caches
