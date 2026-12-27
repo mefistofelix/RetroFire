@@ -24,6 +24,7 @@
 #define _USE_MATH_DEFINES
 #include <math.h>
 #include <string.h>
+#include <features/features_cpu.h>
 #include <string/stdstring.h>
 #include <encodings/utf.h>
 #include <clamping.h>
@@ -6014,6 +6015,26 @@ static void input_keys_pressed(
       input_st->input_hotkey_block_counter = 0;
 }
 
+#ifdef ANDROID
+/* RetroFire: in pointer games (input_remote_centre_select off) the arrows
+ * of the Fire TV remote push a stick that moves the pointer. A key is all or
+ * nothing, too fast to hit an icon: the push starts small and reaches the
+ * full stick after a second, so a tap is a small step. */
+static retro_time_t retrofire_pointer_since[MAX_USERS][RARCH_FIRST_CUSTOM_BIND];
+
+static int retrofire_pointer_ramp(unsigned port, unsigned button)
+{
+   retro_time_t now = cpu_features_get_time_usec();
+   float t;
+   if (!retrofire_pointer_since[port][button])
+      retrofire_pointer_since[port][button] = now;
+   t = (now - retrofire_pointer_since[port][button]) / 1000000.0f;
+   if (t > 1.0f)
+      t = 1.0f;
+   return (int)(32767 * (0.1f + 0.9f * t * t));
+}
+#endif
+
 void input_driver_poll(void)
 {
    size_t i, j;
@@ -6310,6 +6331,14 @@ void input_driver_poll(void)
                for (j = 0; j < 8; j++)
                   handle->analog_value[i][j] = 0;
 
+#ifdef ANDROID
+               /* the Fire TV remote in a pointer game */
+               const char *dev_name = input_config_get_device_name(i);
+               bool remote_pointer  =
+                        !settings->bools.input_remote_centre_select
+                     && dev_name
+                     && string_is_equal(dev_name, "Amazon Fire TV Remote");
+#endif
                for (j = 0; j < RARCH_FIRST_CUSTOM_BIND; j++)
                {
                   bool remap_valid;
@@ -6361,8 +6390,18 @@ void input_driver_poll(void)
                               (p_new_state->analog_buttons[j]
                                ? p_new_state->analog_buttons[j]
                                : 32767) * invert;
+#ifdef ANDROID
+                        if (remote_pointer)
+                           handle->analog_value[i][
+                              remap_button - RARCH_FIRST_CUSTOM_BIND] =
+                                 retrofire_pointer_ramp(i, j) * invert;
+#endif
                      }
                   }
+#ifdef ANDROID
+                  if (!current_button_value)
+                     retrofire_pointer_since[i][j] = 0;
+#endif
                }
 
                for (j = 0; j < 8; j++)
