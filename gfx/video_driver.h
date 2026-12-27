@@ -1005,6 +1005,12 @@ float video_driver_get_aspect_ratio(void);
 void video_driver_menu_settings(void **list_data, void *list_info_data,
       void *group_data, void *subgroup_data, const char *parent_group);
 
+/* RetroFire: size of the game picture in percent of the normal one (100),
+ * applied by the scaled viewport functions below, so in every core and
+ * video driver; the picture keeps its shape and stays centred. */
+void video_driver_set_picture_percent(unsigned percent);
+unsigned video_driver_get_picture_percent(void);
+
 /**
  * video_viewport_get_scaled_integer:
  * @vp            : Viewport handle.

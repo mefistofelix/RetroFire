@@ -2104,6 +2104,35 @@ void video_driver_set_aspect_ratio(void)
       video_st->poke->set_aspect_ratio(video_st->data, aspect_ratio_idx);
 }
 
+/* RetroFire: picture size, see video_driver.h */
+static unsigned video_picture_percent = 100;
+
+void video_driver_set_picture_percent(unsigned percent)
+{
+   if (percent == video_picture_percent)
+      return;
+   video_picture_percent = percent;
+   video_driver_apply_state_changes();
+}
+
+unsigned video_driver_get_picture_percent(void)
+{
+   return video_picture_percent;
+}
+
+static void video_viewport_shrink(struct video_viewport *vp)
+{
+   unsigned w, h;
+   if (video_picture_percent >= 100)
+      return;
+   w           = vp->width  * video_picture_percent / 100;
+   h           = vp->height * video_picture_percent / 100;
+   vp->x      += (int)(vp->width  - w) / 2;
+   vp->y      += (int)(vp->height - h) / 2;
+   vp->width   = w;
+   vp->height  = h;
+}
+
 void video_viewport_get_scaled_aspect(struct video_viewport *vp,
       unsigned vp_width, unsigned vp_height, bool y_down)
 {
@@ -2198,6 +2227,7 @@ void video_viewport_get_scaled_aspect2(struct video_viewport *vp,
    vp->y      = y;
    vp->width  = vp_width;
    vp->height = vp_height;
+   video_viewport_shrink(vp);
 
    /* Statistics */
    video_st->scale_width  = vp->width;
@@ -2749,6 +2779,7 @@ void video_viewport_get_scaled_integer(struct video_viewport *vp,
    vp->height  = height;
    vp->x       = x;
    vp->y       = y;
+   video_viewport_shrink(vp);
 
    /* Statistics */
    video_st->scale_width  = vp->width;

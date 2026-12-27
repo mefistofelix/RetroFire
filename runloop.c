@@ -239,6 +239,81 @@ static bool retrofire_remote_roles_dev(unsigned idx, bool in_game,
    return centre_key_down;
 }
 
+/* PROG+ / PROG- (channel up / down) resize the picture of the running game,
+ * 10% a press, in every core: low resolution games look less coarse on a big
+ * TV. The size is kept per game in picture_size.cfg, next to retroarch.cfg. */
+#define RF_PICTURE_MIN 30
+static void retrofire_picture_size(void)
+{
+   static char game[256];
+   static bool held = false;
+   char key[256], path[PATH_MAX_LENGTH];
+   char *c;
+   unsigned i;
+   const char *base = path_get(RARCH_PATH_BASENAME);
+   const char *cfg  = path_get(RARCH_PATH_CONFIG);
+   int pct          = (int)video_driver_get_picture_percent();
+   bool up = false, down = false;
+
+   if (!base || !*base || !cfg || !*cfg)
+      return;
+   strlcpy(key, path_basename(base), sizeof(key));
+   for (c = key; *c; c++)
+      if (!(   (*c >= '0' && *c <= '9') || (*c >= 'a' && *c <= 'z')
+            || (*c >= 'A' && *c <= 'Z')))
+         *c = '_';
+   fill_pathname_resolve_relative(path, cfg, "picture_size.cfg", sizeof(path));
+
+   if (!string_is_equal(key, game)) /* another game: its own size */
+   {
+      config_file_t *conf = config_file_new_from_path_to_string(path);
+      strlcpy(game, key, sizeof(game));
+      pct = 100;
+      if (conf)
+      {
+         if (     !config_get_int(conf, key, &pct)
+               || pct < RF_PICTURE_MIN || pct > 100)
+            pct = 100;
+         config_file_free(conf);
+      }
+      video_driver_set_picture_percent(pct);
+   }
+
+   for (i = 0; i <= ANDROID_KEYBOARD_PORT; i++)
+   {
+      uint8_t *keys = android_keyboard_state_get(i);
+      up           |= BIT_GET(keys, AKEYCODE_CHANNEL_UP)   > 0;
+      down         |= BIT_GET(keys, AKEYCODE_CHANNEL_DOWN) > 0;
+   }
+   if ((up || down) && !held)
+   {
+      char msg[32];
+      size_t len;
+      int next = pct + (up ? 10 : -10);
+      if (next > 100)
+         next = 100;
+      else if (next < RF_PICTURE_MIN)
+         next = RF_PICTURE_MIN;
+      if (next != pct)
+      {
+         config_file_t *conf = config_file_new_from_path_to_string(path);
+         if (!conf)
+            conf = config_file_new_alloc();
+         video_driver_set_picture_percent(next);
+         if (conf)
+         {
+            config_set_int(conf, key, next);
+            config_file_write(conf, path, true);
+            config_file_free(conf);
+         }
+      }
+      len = snprintf(msg, sizeof(msg), "Zoom: %d%%", next);
+      runloop_msg_queue_push(msg, len, 1, 90, true, NULL,
+            MESSAGE_QUEUE_ICON_DEFAULT, MESSAGE_QUEUE_CATEGORY_INFO);
+   }
+   held = up || down;
+}
+
 /* every device named like the Fire TV remote (a household may pair two) */
 static void retrofire_remote_roles(bool in_game, bool centre_select,
       const char *centre_key, const char *rewind_button)
@@ -6188,6 +6263,7 @@ static enum runloop_state_enum runloop_check_state(
             retrofire_back_blocked = false;
          else if (!retrofire_back_blocked)
             pressed = true;
+         retrofire_picture_size();
       }
       retrofire_remote_roles(
                !(menu_st->flags & MENU_ST_FLAG_ALIVE)
