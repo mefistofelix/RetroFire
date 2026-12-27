@@ -6031,7 +6031,8 @@ static int retrofire_pointer_ramp(unsigned port, unsigned button)
    t = (now - retrofire_pointer_since[port][button]) / 1000000.0f;
    if (t > 1.0f)
       t = 1.0f;
-   return (int)(32767 * (0.1f + 0.9f * t * t));
+   /* starts above the 15% dead zone of DOSBox Pure */
+   return (int)(32767 * (0.235f + 0.765f * t * t));
 }
 #endif
 
